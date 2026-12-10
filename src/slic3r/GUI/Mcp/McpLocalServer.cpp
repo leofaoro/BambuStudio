@@ -37,9 +37,14 @@ public:
 
         const auto request = std::make_shared<Request>();
         m_pending = request;
-        m_app->CallAfter([self = shared_from_this(), request, name, args] {
-            self->invoke(request, name, args);
-        });
+        try {
+            m_app->CallAfter([self = shared_from_this(), request, name, args] {
+                self->invoke(request, name, args);
+            });
+        } catch (...) {
+            m_pending.reset();
+            throw;
+        }
 
         if (!m_changed.wait_for(lock, std::chrono::seconds(5), [&] { return !m_app || request->started; })) {
             m_pending.reset();

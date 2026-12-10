@@ -36,7 +36,7 @@ const json& tools()
         tool("presets_select", "Select an exact installed H3C machine/nozzle variant, process, and one filament preset per existing project slot.",
              {{"machine", text}, {"process", text}, {"filaments", {{"type", "array"}, {"items", text}, {"minItems", 1}}}},
              {"machine", "process", "filaments"}),
-        tool("plate_slice", "Start slicing the active plate in Bambu Studio, then poll plate_statistics."),
+        tool("plate_slice", "Slice the active plate in Bambu Studio, or reuse its current valid result, then poll plate_statistics."),
         tool("plate_statistics", "Read the active plate slicing status and available estimates."),
         tool("project_save", "Save all plates, models and settings as an editable project at a new absolute .3mf path.", path, {"path"})
     });

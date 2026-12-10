@@ -44,6 +44,11 @@ bool h3c(const Preset& preset)
     return installed(preset) && printer_option(preset, "printer_model") == "Bambu Lab H3C";
 }
 
+bool selectable_h3c(const Preset& preset)
+{
+    return h3c(preset) && !printer_option(preset, "printer_variant").empty();
+}
+
 const Preset& exact_preset(const PresetCollection& collection, const std::string& name, const char* kind)
 {
     const auto* preset = collection.find_preset(name, false);
@@ -55,7 +60,7 @@ const Preset& exact_preset(const PresetCollection& collection, const std::string
 const Preset& exact_h3c(PresetBundle& bundle, const std::string& name)
 {
     const auto& preset = exact_preset(bundle.printers, name, "machine");
-    if (!h3c(preset) || printer_option(preset, "printer_variant").empty())
+    if (!selectable_h3c(preset))
         throw std::runtime_error("Select an installed Bambu Lab H3C machine preset with an explicit nozzle variant");
     return preset;
 }
@@ -90,7 +95,7 @@ json inspect(Plater& plater, PresetBundle& bundle, const json& args)
                                      {"position_mm", {position.x(), position.y(), position.z()}}});
     }
     for (const auto& preset : bundle.printers.get_presets())
-        if (h3c(preset))
+        if (selectable_h3c(preset) && !bundle.is_multi_nozzle_user_printer_preset(preset))
             result["machines"].push_back({{"name", preset.name}, {"nozzle_variant", printer_option(preset, "printer_variant")}});
 
     const Preset* machine = args.contains("machine") ? &exact_h3c(bundle, args.at("machine")) : &selected;
@@ -204,7 +209,7 @@ void save_copy(Plater& plater, const fs::path& output)
     const auto temporary = staging / output.filename();
     if (auto* canvas = plater.get_assmeble_canvas3D())
         canvas->prepare_assembly_steps_for_project_save();
-    if (plater.export_3mf(temporary, SaveStrategy::SplitModel | SaveStrategy::ShareMesh) < 0)
+    if (plater.export_3mf(temporary, SaveStrategy::SplitModel | SaveStrategy::ShareMesh | SaveStrategy::Silence) < 0)
         throw std::runtime_error("Bambu Studio could not save an editable project");
     fs::create_hard_link(temporary, output);
 }
