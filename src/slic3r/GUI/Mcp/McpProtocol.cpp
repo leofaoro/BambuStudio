@@ -13,6 +13,7 @@ using nlohmann::json;
 constexpr auto modern_version = "2026-07-28";
 constexpr auto legacy_version = "2025-11-25";
 constexpr auto earlier_version = "2025-06-18";
+constexpr int catalog_ttl_ms = 300000;
 constexpr auto instructions = "Prepare editable local projects. Inspect installed presets, then use their exact names. "
                               "Poll plate_statistics after plate_slice. Save to a new absolute .3mf path.";
 
@@ -120,9 +121,14 @@ PostReply handle_post(const PostRequest& request, const std::string& app_version
     } else if (method == "server/discover" && modern) {
         result = {{"supportedVersions", {modern_version, legacy_version, earlier_version}},
                   {"capabilities", {{"tools", json::object()}}}, {"instructions", instructions},
-                  {"_meta", {{"io.modelcontextprotocol/serverInfo", server_info}}}};
+                  {"_meta", {{"io.modelcontextprotocol/serverInfo", server_info}}},
+                  {"ttlMs", catalog_ttl_ms}, {"cacheScope", "public"}};
     } else if (method == "tools/list") {
         result["tools"] = tools();
+        if (modern) {
+            result["ttlMs"] = catalog_ttl_ms;
+            result["cacheScope"] = "public";
+        }
     } else if (method == "tools/call") {
         const json name = params.value("name", json());
         if (!name.is_string())
