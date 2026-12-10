@@ -4,7 +4,7 @@
 #include "McpHttpServer.hpp"
 #include "McpProjectTools.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
-#include "libslic3r/libslic3r_version.h"
+#include "libslic3r_version.h"
 
 #include <boost/log/trivial.hpp>
 
