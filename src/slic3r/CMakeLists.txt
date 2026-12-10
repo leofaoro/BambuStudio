@@ -279,6 +279,10 @@ set(SLIC3R_GUI_SOURCES
     GUI/GUI_Preview.cpp
     GUI/GUI_Preview.hpp
     GUI/GUI_App.cpp
+    GUI/Mcp/McpHttpServer.cpp
+    GUI/Mcp/McpLocalServer.cpp
+    GUI/Mcp/McpProjectTools.cpp
+    GUI/Mcp/McpProtocol.cpp
     GUI/GUI_App.hpp
     GUI/GUI_Utils.cpp
     GUI/GUI_Utils.hpp

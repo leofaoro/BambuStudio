@@ -1,5 +1,6 @@
 #include "libslic3r/Technologies.hpp"
 #include "GUI_App.hpp"
+#include "Mcp/McpLocalServer.hpp"
 #include "BindDialog.hpp"
 #include "GUI_Init.hpp"
 #include "GUI_ObjectList.hpp"
@@ -1501,6 +1502,8 @@ void GUI_App::post_init()
            }
         }
     }
+    if (is_editor() && plater())
+        m_local_mcp = std::make_unique<Mcp::LocalServer>(*this);
     BOOST_LOG_TRIVIAL(info) << "finished post_init";
 #ifdef _WIN32
     // Sets window property to mainframe so other instances can indentify it.
@@ -1554,6 +1557,7 @@ void GUI_App::on_macos_pending_pump(wxTimerEvent& WXUNUSED(evt))
 
 void GUI_App::shutdown()
 {
+    m_local_mcp.reset();
     BOOST_LOG_TRIVIAL(info) << "enter";
 
 	if (m_removable_drive_manager) {
@@ -2933,6 +2937,7 @@ bool GUI_App::OnInit()
 
 int GUI_App::OnExit()
 {
+    m_local_mcp.reset();
 #ifdef __APPLE__
     UnRegisterMacPowerCallBack();
 #endif
@@ -4521,6 +4526,8 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
     update_publish_status();
 
     m_is_recreating_gui = false;
+    if (is_editor() && plater())
+        m_local_mcp = std::make_unique<Mcp::LocalServer>(*this);
 
 #if defined(__WXOSX__)
     // STUDIO-18472: a GUI rebuild just happened (and trigger_restore_project()

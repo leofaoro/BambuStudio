@@ -88,6 +88,7 @@ namespace GUI{
 class RemovableDriveManager;
 class OtherInstanceMessageHandler;
 class MainFrame;
+namespace Mcp { class LocalServer; }
 class Sidebar;
 class ObjectSettings;
 class ObjectList;
@@ -348,6 +349,7 @@ private:
 
     //BBS
     std::atomic<bool> m_is_closing {false};
+    std::unique_ptr<Mcp::LocalServer> m_local_mcp;
     Slic3r::DeviceManager* m_device_manager { nullptr };
     Slic3r::UserManager* m_user_manager { nullptr };
     Slic3r::TaskManager* m_task_manager { nullptr };

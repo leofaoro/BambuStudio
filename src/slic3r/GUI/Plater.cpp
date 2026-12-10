@@ -24061,7 +24061,7 @@ bool Plater::try_sync_preset_with_connected_printer(int& nozzle_diameter)
 
 // BBS: FIXME, missing resotre logic
 int Plater::load_project(wxString const &filename2,
-    wxString const& originfile)
+    wxString const& originfile, bool sync_connected_printer)
 {
     // The project path is rendered into the home page recent-file list as raw HTML, so quotes or
     // angle brackets anywhere in it - a parent directory name just as much as the file name - can
@@ -24143,7 +24143,7 @@ int Plater::load_project(wxString const &filename2,
     const bool import_as_model = !load_restore && boost::algorithm::iends_with(path.string(), ".3mf") && !is_bbs_project_3mf(path.string());
     if (import_as_model)
         strategy = LoadStrategy::LoadModel;
-    m_syncing_printer_after_load = !import_as_model && !wxGetApp().app_config->get_bool("skip_printer_check_on_3mf_load");
+    m_syncing_printer_after_load = sync_connected_printer && !import_as_model && !wxGetApp().app_config->get_bool("skip_printer_check_on_3mf_load");
 
     // Take the Undo / Redo snapshot.
     reset();
@@ -24215,7 +24215,7 @@ int Plater::load_project(wxString const &filename2,
     m_loading_project = false;
 
     // only pop up in 3mf
-    if (!import_as_model && !this->m_exported_file && !this->m_only_gcode){
+    if (sync_connected_printer && !import_as_model && !this->m_exported_file && !this->m_only_gcode){
         int nozzle_diameter = 1;
         auto ok = try_sync_preset_with_connected_printer(nozzle_diameter);
         if (ok && nozzle_diameter > 1) {
@@ -27973,6 +27973,11 @@ void plater_save_post_process_script_choice(bool skip)
     wxGetApp().app_config->set(POST_PROCESS_SCRIPT_CHOICE_KEY, skip ? "do_not_execute" : "execute");
 }
 } // namespace
+
+bool Plater::has_post_process_scripts() const
+{
+    return plater_has_nonempty_post_process_scripts(*wxGetApp().preset_bundle);
+}
 
 //BBS: add multiple plate reslice logic
 void Plater::reslice()
