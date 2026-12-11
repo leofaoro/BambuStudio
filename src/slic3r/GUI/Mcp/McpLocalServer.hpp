@@ -24,14 +24,12 @@ public:
     void stop();
     bool running() const;
     std::string url() const;
-    std::string bearer_token() const;
     std::string last_error() const;
 
 private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;
     GUI_App* m_app {nullptr};
-    std::string m_bearer_token;
     std::string m_last_error;
 };
 

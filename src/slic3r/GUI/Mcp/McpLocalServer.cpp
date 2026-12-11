@@ -13,15 +13,12 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
-#include <algorithm>
 #include <charconv>
 #include <condition_variable>
 #include <cstdlib>
-#include <array>
 #include <mutex>
 #include <stdexcept>
 #include <string_view>
-#include <openssl/rand.h>
 #include <wx/datetime.h>
 
 namespace Slic3r::GUI::Mcp {
@@ -126,29 +123,6 @@ uint16_t configured_port()
     return static_cast<uint16_t>(port);
 }
 
-bool valid_token(const std::string& token)
-{
-    return token.size() == 64 && std::all_of(token.begin(), token.end(), [](char c) {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-    });
-}
-
-std::string generated_token()
-{
-    std::array<unsigned char, 32> bytes {};
-    if (RAND_bytes(bytes.data(), static_cast<int>(bytes.size())) != 1)
-        throw std::runtime_error("OpenSSL could not generate a Native MCP bearer token");
-
-    static constexpr char hex[] = "0123456789abcdef";
-    std::string token;
-    token.reserve(bytes.size() * 2);
-    for (const unsigned char byte : bytes) {
-        token.push_back(hex[byte >> 4]);
-        token.push_back(hex[byte & 0x0f]);
-    }
-    return token;
-}
-
 } // namespace
 
 struct LocalServer::Impl
@@ -156,8 +130,8 @@ struct LocalServer::Impl
     std::shared_ptr<UiGate> ui;
     McpHttpServer http;
 
-    Impl(GUI_App& app, const std::string& token) : ui(std::make_shared<UiGate>(app)),
-        http(token, [gate = ui](const PostRequest& request) {
+    Impl(GUI_App& app) : ui(std::make_shared<UiGate>(app)),
+        http([gate = ui](const PostRequest& request) {
             return handle_post(request, SLIC3R_VERSION, [gate](const std::string& name, const json& args) {
                 return gate->call(name, args);
             });
@@ -203,24 +177,12 @@ bool LocalServer::start(std::string& error)
     }
 
     try {
-        std::string token = m_bearer_token;
-        const char* env_token = std::getenv("BAMBU_STUDIO_MCP_TOKEN");
-        if (env_token) {
-            token = env_token;
-            if (!valid_token(token))
-                throw std::runtime_error("BAMBU_STUDIO_MCP_TOKEN must contain 64 hexadecimal characters");
-        } else {
-            if (token.empty())
-                token = generated_token();
-        }
-
-        auto server = std::make_unique<Impl>(*m_app, token);
+        auto server = std::make_unique<Impl>(*m_app);
         const auto port = configured_port();
         std::string start_error;
         if (!server->http.start(port, start_error))
             throw std::runtime_error(start_error);
 
-        m_bearer_token = std::move(token);
         m_impl = std::move(server);
         m_last_error.clear();
         BOOST_LOG_TRIVIAL(info) << "Native MCP listening on " << url();
@@ -252,11 +214,6 @@ std::string LocalServer::url() const
     return "http://127.0.0.1:" + std::to_string(m_impl->http.port()) + "/mcp";
 }
 
-std::string LocalServer::bearer_token() const
-{
-    return running() ? m_bearer_token : std::string();
-}
-
 std::string LocalServer::last_error() const
 {
     return m_last_error;
@@ -268,10 +225,8 @@ wxString native_mcp_codex_setup(const LocalServer& server)
         return {};
     return wxString::Format(
         "[mcp_servers.bambu-studio]\n"
-        "url = \"%s\"\n"
-        "http_headers = { Authorization = \"Bearer %s\" }\n",
-        wxString::FromUTF8(server.url().c_str()),
-        wxString::FromUTF8(server.bearer_token().c_str()));
+        "url = \"%s\"\n",
+        wxString::FromUTF8(server.url().c_str()));
 }
 
 wxString native_mcp_test_prompt()
@@ -296,14 +251,15 @@ wxString native_mcp_test_prompt()
 
     return wxString::Format(
         "Use the connected bambu-studio MCP tools to complete this local test. Close Bambu Studio Preferences before pasting this prompt.\n"
-        "1. Call plate_inspect and continue only if plate_count is 1 and project_object_count is 0. If either condition is false, stop and ask the user to open a blank project with one plate and no objects before importing.\n"
+        "1. Call plate_inspect. If plate_count is 1 and project_object_count is 0, the project is blank, so continue to step 2. Otherwise, call project_new to start a new blank project. If project_new refuses because the current project or a preset has unsaved changes, stop and ask the user to save or close it in Bambu Studio before importing. If project_new succeeds, the project is now blank, so continue to step 2.\n"
         "2. Call project_import with this absolute path: \"%s\"\n"
-        "3. Call plate_inspect to discover the exact installed Bambu Lab H3C machine preset with a 0.4 nozzle variant. If it is missing, ask the user to install it and stop. Use only the exact installed machine name.\n"
-        "4. Call plate_inspect again with the exact machine name, then find the exact compatible 0.20mm Standard process and Bambu PLA Basic filament for that machine. If either is missing, report exactly what is missing and stop.\n"
-        "5. Call presets_select with those exact names and the current single filament slot.\n"
-        "6. Call plate_slice, then poll plate_statistics until status is sliced. Report the returned normal-mode print time and filament volume, mass, and length when available.\n"
-        "7. Call project_save with this new absolute path: \"%s\". If this exact path already exists, ask the user for a distinct new absolute .3mf path and do not save until they provide one. Do not overwrite an existing file.\n"
-        "8. Report the absolute saved path.\n"
+        "3. Use the ACTIVE machine reported by plate_inspect. Report its exact name. Do not choose a different machine for this test.\n"
+        "4. Call presets_list with type process and the ACTIVE machine name. Choose the compatible process whose tier is \"0.20mm Standard\". If there is none, report the compatible process candidates and stop.\n"
+        "5. Call presets_list with type filament, the ACTIVE machine name, and the process chosen in step 4. Choose a compatible \"Bambu PLA Basic\" preset if one is present. If none is present, keep the current filament and report that it was kept.\n"
+        "6. Call presets_select with the ACTIVE machine name and the chosen process. Include filaments only when step 5 selected a preset; otherwise omit filaments so Bambu Studio keeps or resolves the current slots.\n"
+        "7. Call plate_slice, then poll plate_statistics until status is sliced. Report the returned normal-mode print time and filament volume, mass, and length when available.\n"
+        "8. Call project_save with this new absolute path: \"%s\". If this exact path already exists, ask the user for a distinct new absolute .3mf path and do not save until they provide one. Do not overwrite an existing file.\n"
+        "9. Report the absolute saved path.\n"
         "Do not send anything to a printer, publish anything, or use cloud or publishing operations.",
         stl, output_path);
 }

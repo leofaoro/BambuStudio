@@ -22,7 +22,6 @@ struct HttpRequestView
     std::string host;
     std::string origin;
     std::string content_type;
-    std::string authorization;
     std::size_t body_size = 0;
 };
 
@@ -34,9 +33,8 @@ struct HttpCheck
 };
 
 // Endpoint rules applied before any JSON is parsed: only POST /mcp, Host must name this loopback
-// port (DNS rebinding), a browser Origin must be loopback, the body must be JSON, and the bearer
-// token must match.
-HttpCheck validate_request(const HttpRequestView& request, uint16_t port, const std::string& token, std::size_t max_body);
+// port (DNS rebinding), a browser Origin must be loopback, and the body must be JSON.
+HttpCheck validate_request(const HttpRequestView& request, uint16_t port, std::size_t max_body);
 
 struct HttpLimits
 {
@@ -58,7 +56,7 @@ class McpHttpServer
 public:
     using Handler = std::function<PostReply(const PostRequest&)>;
 
-    McpHttpServer(std::string token, Handler handler, HttpLimits limits = {});
+    McpHttpServer(Handler handler, HttpLimits limits = {});
     ~McpHttpServer();
     McpHttpServer(const McpHttpServer&)            = delete;
     McpHttpServer& operator=(const McpHttpServer&) = delete;

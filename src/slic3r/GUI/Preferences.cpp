@@ -1545,6 +1545,22 @@ wxWindow *PreferencesDialog::create_general_tab()
     return scrolled;
 }
 
+// The Native MCP description/status rows live in the 640 DIP-wide panel. Wrap
+// them so the text plus its left border stays inside the 640 DIP row, leaving
+// ITEM_RIGHT_PADDING on the right like the other rows.
+static constexpr int NATIVE_MCP_TEXT_WIDTH = 640 - ITEM_LEFT_PADDING - ITEM_RIGHT_PADDING;
+
+// Update the Native MCP status label and re-wrap it: SetLabel discards the
+// previous wrap, so long status/error text would otherwise widen the panel.
+static void set_native_mcp_status(wxStaticText *status, const wxString &text)
+{
+    status->SetLabel(text);
+    status->Wrap(status->FromDIP(NATIVE_MCP_TEXT_WIDTH));
+    status->GetParent()->Layout();
+    if (auto *scrolled = dynamic_cast<wxScrolledWindow *>(status->GetParent()))
+        scrolled->FitInside();
+}
+
 void PreferencesDialog::create_native_mcp_section(wxWindow* parent, wxSizer* sizer)
 {
     auto* title = create_item_title(_L("Native MCP"), parent, _L("Local MCP server for Codex"));
@@ -1554,29 +1570,29 @@ void PreferencesDialog::create_native_mcp_section(wxWindow* parent, wxSizer* siz
     checkbox_row->SetMinSize(wxSize(-1, FromDIP(ITEM_MIN_HEIGHT)));
     m_native_mcp_checkbox = new ::CheckBox(parent);
     m_checkbox_list[m_checkbox_list.size()] = m_native_mcp_checkbox;
-    m_native_mcp_checkbox->SetToolTip(_L("Start or stop the authenticated loopback listener immediately. The enable choice is saved in application preferences."));
+    m_native_mcp_checkbox->SetToolTip(_L("Start or stop the loopback listener immediately. The enable choice is saved in application preferences."));
 
     auto* checkbox_title = make_row_title(parent, _L("Enable Native MCP server"), FromDIP(TITLE_WIDTH),
-                                          _L("Starts or stops the authenticated loopback listener immediately."));
+                                          _L("Starts or stops the loopback listener immediately."));
     checkbox_row->AddSpacer(FromDIP(ITEM_LEFT_PADDING));
     checkbox_row->Add(checkbox_title, wxSizerFlags().CenterVertical().Proportion(1).Border(wxRIGHT, FromDIP(TITLE_CONTROL_GAP)));
     checkbox_row->Add(m_native_mcp_checkbox, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(ITEM_RIGHT_PADDING)));
     sizer->Add(wrap_option_row(parent, checkbox_row), row_flags());
 
-    const int text_width = FromDIP(640 - ITEM_LEFT_PADDING - ITEM_RIGHT_PADDING);
+    const int text_width = FromDIP(NATIVE_MCP_TEXT_WIDTH);
     auto* description = new wxStaticText(parent, wxID_ANY,
-                                         _L("The server is available only on 127.0.0.1. BAMBU_STUDIO_MCP_PORT and BAMBU_STUDIO_MCP_TOKEN keep their existing launch behavior."));
+                                         _L("The server is available only on 127.0.0.1. BAMBU_STUDIO_MCP_PORT keeps its existing launch behavior."));
     description->SetForegroundColour(ThemeColor::TextPrimary);
     description->SetFont(::Label::Body_13);
     description->Wrap(text_width);
-    sizer->Add(description, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(ITEM_LEFT_PADDING));
+    sizer->Add(description, 0, wxLEFT | wxTOP, FromDIP(ITEM_LEFT_PADDING));
 
-    auto* token_warning = new wxStaticText(parent, wxID_ANY,
-                                           _L("Copy Codex Setup contains the current local bearer token. If Bambu Studio generated this token, it changes when the app relaunches; copy the setup again after relaunching."));
-    token_warning->SetForegroundColour(ThemeColor::TextPrimary);
-    token_warning->SetFont(::Label::Body_13);
-    token_warning->Wrap(text_width);
-    sizer->Add(token_warning, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(ITEM_LEFT_PADDING));
+    auto* access_note = new wxStaticText(parent, wxID_ANY,
+                                         _L("There is no password. While the server is on, any program on this Mac can use it to open, import, slice, and save projects. Browser pages can reach it only from localhost origins."));
+    access_note->SetForegroundColour(ThemeColor::TextPrimary);
+    access_note->SetFont(::Label::Body_13);
+    access_note->Wrap(text_width);
+    sizer->Add(access_note, 0, wxLEFT | wxTOP, FromDIP(ITEM_LEFT_PADDING));
 
     auto* button_row = new wxBoxSizer(wxHORIZONTAL);
     auto* setup_button = new Button(parent, _L("Copy Codex Setup"));
@@ -1606,9 +1622,10 @@ void PreferencesDialog::create_native_mcp_section(wxWindow* parent, wxSizer* siz
     m_native_mcp_status->SetForegroundColour(ThemeColor::TextPrimary);
     m_native_mcp_status->SetFont(::Label::Body_13);
     m_native_mcp_status->Wrap(text_width);
-    sizer->Add(m_native_mcp_status, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(ITEM_LEFT_PADDING));
+    sizer->Add(m_native_mcp_status, 0, wxLEFT | wxBOTTOM, FromDIP(ITEM_LEFT_PADDING));
 
-    m_native_mcp_checkbox->Bind(wxEVT_TOGGLEBUTTON, [this](wxCommandEvent &) {
+    m_native_mcp_checkbox->Bind(wxEVT_TOGGLEBUTTON, [this](wxCommandEvent &e) {
+        e.Skip(); // Let ::CheckBox repaint its bitmap.
         auto* server = wxGetApp().local_mcp();
         const bool enable = m_native_mcp_checkbox->GetValue();
         if (!enable) {
@@ -1634,7 +1651,7 @@ void PreferencesDialog::create_native_mcp_section(wxWindow* parent, wxSizer* siz
         const wxString detail = server ? from_u8(server->last_error()) : from_u8(error);
         MessageDialog dialog(this,
                              wxString::Format(
-                                 _L("Native MCP could not start: %s\n\nCheck the message above. If the port is in use, close the other application or set BAMBU_STUDIO_MCP_PORT to a free port. If BAMBU_STUDIO_MCP_TOKEN is set, it must contain 64 hexadecimal characters. Then enable Native MCP again."),
+                                 _L("Native MCP could not start: %s\n\nCheck the message above. If the port is in use, close the other application or set BAMBU_STUDIO_MCP_PORT to a free port. Then enable Native MCP again."),
                                  detail.c_str()),
                              _L("Native MCP"), wxOK | wxICON_ERROR);
         dialog.ShowModal();
@@ -1656,15 +1673,14 @@ void PreferencesDialog::update_native_mcp_controls()
         m_native_mcp_buttons.front()->Enable(running);
 
     if (!server) {
-        m_native_mcp_status->SetLabel(_L("Native MCP is unavailable in this window."));
+        set_native_mcp_status(m_native_mcp_status, _L("Native MCP is unavailable in this window."));
     } else if (running) {
-        m_native_mcp_status->SetLabel(wxString::Format(_L("Listening at %s."), from_u8(server->url()).c_str()));
+        set_native_mcp_status(m_native_mcp_status, wxString::Format(_L("Listening at %s."), from_u8(server->url()).c_str()));
     } else if (!server->last_error().empty()) {
-        m_native_mcp_status->SetLabel(wxString::Format(_L("Native MCP could not start: %s"), from_u8(server->last_error()).c_str()));
+        set_native_mcp_status(m_native_mcp_status, wxString::Format(_L("Native MCP could not start: %s"), from_u8(server->last_error()).c_str()));
     } else {
-        m_native_mcp_status->SetLabel(_L("Native MCP is off."));
+        set_native_mcp_status(m_native_mcp_status, _L("Native MCP is off."));
     }
-    m_native_mcp_status->Layout();
 }
 
 void PreferencesDialog::copy_native_mcp_setup()
@@ -1677,8 +1693,7 @@ void PreferencesDialog::copy_native_mcp_setup()
     }
 
     if (copy_text_to_clipboard(Mcp::native_mcp_codex_setup(*server))) {
-        m_native_mcp_status->SetLabel(_L("Codex setup copied to the clipboard. It contains the current local bearer token."));
-        m_native_mcp_status->Layout();
+        set_native_mcp_status(m_native_mcp_status, _L("Codex setup copied to the clipboard."));
     } else {
         MessageDialog dialog(this, _L("Bambu Studio could not copy the Codex setup to the clipboard."), _L("Native MCP"), wxOK | wxICON_ERROR);
         dialog.ShowModal();
@@ -1690,8 +1705,7 @@ void PreferencesDialog::copy_native_mcp_test_prompt()
     try {
         const wxString prompt = Mcp::native_mcp_test_prompt();
         if (copy_text_to_clipboard(prompt)) {
-            m_native_mcp_status->SetLabel(_L("Codex test prompt copied to the clipboard."));
-            m_native_mcp_status->Layout();
+            set_native_mcp_status(m_native_mcp_status, _L("Codex test prompt copied to the clipboard."));
         } else {
             MessageDialog dialog(this, _L("Bambu Studio could not copy the Codex test prompt to the clipboard."), _L("Native MCP"), wxOK | wxICON_ERROR);
             dialog.ShowModal();

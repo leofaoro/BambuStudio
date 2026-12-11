@@ -107,15 +107,6 @@ bool is_loopback_origin(const std::string& origin)
     return false;
 }
 
-bool constant_time_equal(const std::string& a, const std::string& b)
-{
-    unsigned char diff = a.size() == b.size() ? 0 : 1;
-    const std::size_t n = std::max(a.size(), b.size());
-    for (std::size_t i = 0; i < n; ++i)
-        diff |= (unsigned char) ((i < a.size() ? a[i] : 0) ^ (i < b.size() ? b[i] : 0));
-    return diff == 0;
-}
-
 std::string error_json(const std::string& message)
 {
     return nlohmann::json{{"jsonrpc", "2.0"}, {"error", {{"code", -32600}, {"message", message}}}}.dump();
@@ -123,7 +114,7 @@ std::string error_json(const std::string& message)
 
 } // namespace
 
-HttpCheck validate_request(const HttpRequestView& r, uint16_t port, const std::string& token, std::size_t max_body)
+HttpCheck validate_request(const HttpRequestView& r, uint16_t port, std::size_t max_body)
 {
     const std::string path = r.target.substr(0, r.target.find('?'));
     if (path != "/mcp")
@@ -137,10 +128,6 @@ HttpCheck validate_request(const HttpRequestView& r, uint16_t port, const std::s
         return {403, "Host header must name this loopback endpoint"};
     if (!r.origin.empty() && !is_loopback_origin(trim(r.origin)))
         return {403, "Origin not allowed"};
-
-    const std::string auth = trim(r.authorization);
-    if (auth.size() < 7 || lower(auth.substr(0, 7)) != "bearer " || !constant_time_equal(trim(auth.substr(7)), token))
-        return {401, "Missing or invalid bearer token"};
 
     const std::string type = lower(trim(r.content_type.substr(0, r.content_type.find(';'))));
     if (type != "application/json")
@@ -156,7 +143,6 @@ struct McpHttpServer::Impl : std::enable_shared_from_this<McpHttpServer::Impl>
 {
     struct Session;
 
-    std::string token;
     Handler     handler;
     HttpLimits  limits;
 
@@ -175,7 +161,7 @@ struct McpHttpServer::Impl : std::enable_shared_from_this<McpHttpServer::Impl>
     int                     active_requests    = 0;
     bool                    accepting_requests = true;
 
-    Impl(std::string t, Handler h, HttpLimits l) : token(std::move(t)), handler(std::move(h)), limits(l) {}
+    Impl(Handler h, HttpLimits l) : handler(std::move(h)), limits(l) {}
 
     // Runs `job` on a new detached thread that keeps this object alive until it returns.
     void run_request(std::function<void()> job)
@@ -245,10 +231,9 @@ struct McpHttpServer::Impl::Session : std::enable_shared_from_this<McpHttpServer
         view.host          = std::string(req[http::field::host]);
         view.origin        = std::string(req[http::field::origin]);
         view.content_type  = std::string(req[http::field::content_type]);
-        view.authorization = std::string(req[http::field::authorization]);
         view.body_size     = req.body().size();
 
-        const HttpCheck check = validate_request(view, server->bound_port, server->token, server->limits.max_body);
+        const HttpCheck check = validate_request(view, server->bound_port, server->limits.max_body);
         if (check.status != 0) {
             reply(check.status, error_json(check.message), req.keep_alive());
             return;
@@ -286,8 +271,6 @@ struct McpHttpServer::Impl::Session : std::enable_shared_from_this<McpHttpServer
         response.set(http::field::cache_control, "no-store");
         if (status == 405)
             response.set(http::field::allow, "POST");
-        if (status == 401)
-            response.set(http::field::www_authenticate, "Bearer");
         if (!body.empty())
             response.set(http::field::content_type, "application/json");
         response.body() = std::move(body);
@@ -329,8 +312,8 @@ void McpHttpServer::Impl::do_accept()
                 if (oldest)
                     oldest->close();
             }
-            // With nothing evictable (every connection has a dispatched, authenticated request) the
-            // overflow reserve absorbs the short moments until one of them returns.
+            // With nothing evictable (every connection has a dispatched request) the overflow
+            // reserve absorbs the short moments until one of them returns.
             if (int(self->sessions.size()) >= self->limits.max_connections + self->limits.overflow_reserve) {
                 beast::error_code ignored;
                 socket.shutdown(tcp::socket::shutdown_both, ignored);
@@ -346,8 +329,8 @@ void McpHttpServer::Impl::do_accept()
     });
 }
 
-McpHttpServer::McpHttpServer(std::string token, Handler handler, HttpLimits limits)
-    : m_impl(std::make_shared<Impl>(std::move(token), std::move(handler), limits))
+McpHttpServer::McpHttpServer(Handler handler, HttpLimits limits)
+    : m_impl(std::make_shared<Impl>(std::move(handler), limits))
 {}
 
 McpHttpServer::~McpHttpServer() { stop(); }
