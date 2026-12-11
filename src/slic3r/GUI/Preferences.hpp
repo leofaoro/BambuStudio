@@ -17,6 +17,7 @@
 #include "Widgets/Button.hpp"
 #include "Widgets/RadioBox.hpp"
 #include "Widgets/LinkLabel.hpp"
+#include <wx/stattext.h>
 namespace Slic3r { namespace GUI {
 
 class Selector
@@ -131,6 +132,10 @@ public:
     wxSizer    *create_item_radiobox(wxString title, wxWindow *parent, wxString tooltip, int padding_left, int groupid, std::string param);
 
     wxWindow* create_general_tab();
+    void create_native_mcp_section(wxWindow* parent, wxSizer* sizer);
+    void update_native_mcp_controls();
+    void copy_native_mcp_setup();
+    void copy_native_mcp_test_prompt();
     wxWindow* create_user_tab();
     wxWindow* create_3d_tab();
     wxWindow* create_other_tab();
@@ -152,6 +157,9 @@ public:
     std::unordered_map<int, ::CheckBox *> m_checkbox_list;
     std::unordered_map<int, RadioBox *>   m_radiobox_list;
     std::unordered_map<int, ::ComboBox *> m_combobox_list;
+    ::CheckBox* m_native_mcp_checkbox {nullptr};
+    std::vector<Button*> m_native_mcp_buttons;
+    wxStaticText* m_native_mcp_status {nullptr};
     int                                   m_screen_height;
 
 protected:

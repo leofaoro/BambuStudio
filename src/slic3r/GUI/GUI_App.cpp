@@ -1557,7 +1557,8 @@ void GUI_App::on_macos_pending_pump(wxTimerEvent& WXUNUSED(evt))
 
 void GUI_App::shutdown()
 {
-    m_local_mcp.reset();
+    if (!m_is_recreating_gui)
+        m_local_mcp.reset();
     BOOST_LOG_TRIVIAL(info) << "enter";
 
 	if (m_removable_drive_manager) {
@@ -4526,7 +4527,7 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
     update_publish_status();
 
     m_is_recreating_gui = false;
-    if (is_editor() && plater())
+    if (is_editor() && plater() && !m_local_mcp)
         m_local_mcp = std::make_unique<Mcp::LocalServer>(*this);
 
 #if defined(__WXOSX__)

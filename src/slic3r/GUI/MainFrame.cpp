@@ -1,5 +1,6 @@
 #include "MainFrame.hpp"
 #include "GLToolbar.hpp"
+#include "Mcp/McpLocalServer.hpp"
 #include <wx/panel.h>
 #include <wx/notebook.h>
 #include <wx/listbook.h>
@@ -51,6 +52,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <fstream>
 #include <mutex>
 #include <string_view>
@@ -2892,6 +2894,25 @@ static const wxString sep = " - ";
 static const wxString sep_space = "";
 #endif
 
+static void copy_codex_test_prompt()
+{
+    try {
+        const wxString prompt = Mcp::native_mcp_test_prompt();
+        if (!copy_text_to_clipboard(prompt)) {
+            MessageDialog dialog(wxGetApp().mainframe,
+                                 _L("Bambu Studio could not copy the Codex test prompt to the clipboard."),
+                                 _L("Copy Codex Test Prompt"), wxOK | wxICON_ERROR);
+            dialog.ShowModal();
+            return;
+        }
+        wxGetApp().plater()->get_notification_manager()->push_notification(into_u8(_L("The Codex test prompt is copied to the clipboard.")));
+    } catch (const std::exception& e) {
+        MessageDialog dialog(wxGetApp().mainframe, from_u8(e.what()),
+                             _L("Copy Codex Test Prompt"), wxOK | wxICON_ERROR);
+        dialog.ShowModal();
+    }
+}
+
 static wxMenu* generate_help_menu()
 {
     wxMenu* helpMenu = new wxMenu();
@@ -2906,6 +2927,10 @@ static wxMenu* generate_help_menu()
 #endif
     // Show Beginner's Tutorial
     append_menu_item(helpMenu, wxID_ANY, _L("Setup Wizard"), _L("Setup Wizard"), [](wxCommandEvent &) {wxGetApp().ShowUserGuide();});
+    if (wxGetApp().is_editor())
+        append_menu_item(helpMenu, wxID_ANY, _L("Copy Codex Test Prompt"),
+                         _L("Copy a credential-free Bambu Cube MCP test prompt"),
+                         [](wxCommandEvent &) { copy_codex_test_prompt(); });
 
     helpMenu->AppendSeparator();
     // Open Config Folder

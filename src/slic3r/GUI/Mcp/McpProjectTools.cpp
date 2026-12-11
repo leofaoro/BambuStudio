@@ -79,6 +79,7 @@ json inspect(Plater& plater, PresetBundle& bundle, const json& args)
     auto& plate = *plates.get_curr_plate();
     const auto& selected = bundle.printers.get_edited_preset();
     json result = {{"active_plate", plates.get_curr_plate_index() + 1}, {"plate_count", plates.get_plate_count()},
+                   {"project_object_count", plater.model().objects.size()},
                    {"plate_name", plate.get_plate_name()}, {"objects", json::array()},
                    {"active_machine", selected.name}, {"nozzle_variant", printer_option(selected, "printer_variant")},
                    {"active_process", bundle.prints.get_edited_preset().name}, {"active_filaments", bundle.filament_presets},
@@ -252,6 +253,9 @@ json statistics(Plater& plater)
 
 json run_project_tool(GUI_App& app, const std::string& name, const json& args)
 {
+    if (app.is_recreating_gui())
+        throw std::runtime_error("Bambu Studio is rebuilding its GUI; retry when it is ready");
+
     auto* plater = app.plater();
     if (app.is_closing() || !plater || !app.preset_bundle || plater->is_loading_project())
         throw std::runtime_error("Bambu Studio is loading or closing");
